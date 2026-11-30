@@ -43,8 +43,17 @@ test("there is exactly one version number", () => {
 
 test("the changelog has an entry for this release and for each milestone", () => {
   const changelog = read("CHANGELOG.md");
-  assert.match(changelog, /## \[0\.1\.0\] - \d{4}-\d{2}-\d{2}/);
-  for (const milestone of ["m1", "m2", "m3"]) {
+  // Pin the version actually being shipped: a hardcoded older heading stays true forever, so the
+  // gate would pass for a release with no entry at all.
+  const version = read("VERSION").trim();
+  const heading = changelog.split("\n").find((line) => line.startsWith(`## [${version}]`));
+  assert.ok(heading, `CHANGELOG.md needs a "## [${version}]" section`);
+  assert.match(heading, /^## \[\d+\.\d+\.\d+\] - \d{4}-\d{2}-\d{2}$/, "the entry carries a release date");
+  assert.ok(
+    changelog.indexOf("## [Unreleased]") < changelog.indexOf(heading),
+    "the Unreleased section stays above the shipped entry",
+  );
+  for (const milestone of ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]) {
     assert.ok(changelog.includes(milestone), `changelog should record ${milestone}`);
   }
 });

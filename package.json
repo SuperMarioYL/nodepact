@@ -1,6 +1,6 @@
 {
   "name": "nodepact",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "元素锚定的 UI 纠偏与验收：在开发者已开的 Chrome 里点一个节点、写一句中文批注，把它落成可判定的断言，用该节点的渲染差异判定 DONE / NOT_DONE。判定路径上没有模型。",
   "type": "module",
   "license": "MIT",

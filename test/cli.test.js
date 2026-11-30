@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +46,7 @@ function seededStore() {
 test("--version prints the package version", () => {
   const result = run(["--version"]);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout.trim(), "0.1.0");
+  assert.equal(result.stdout.trim(), "0.2.0");
 });
 
 test("--help lists every command", () => {
@@ -70,6 +70,20 @@ test("label prints the stored anchors as a table", () => {
   assert.match(result.stdout, /#submit/);
   assert.match(result.stdout, /gap\(#email, #submit\) >= 12px/);
   assert.match(result.stdout, /提交按钮和上面的邮箱输入框太近了/);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test("label --text without a node is rejected instead of ignored", () => {
+  // `--text` only means something attached to an anchor; printing the table and exiting 0 made a
+  // script believe the annotation was stored.
+  const cwd = seededStore();
+  const steer = join(cwd, ".nodepact", "steer.yaml");
+  const before = readFileSync(steer, "utf8");
+  const result = run(["label", "--store", join(cwd, ".nodepact"), "--text", "新的批注"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /label needs a node to attach the annotation to/);
+  assert.match(result.stderr, /nodepact label <node> --text/);
+  assert.equal(readFileSync(steer, "utf8"), before, "nothing is written");
   rmSync(cwd, { recursive: true, force: true });
 });
 

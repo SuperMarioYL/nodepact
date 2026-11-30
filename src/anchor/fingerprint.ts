@@ -87,14 +87,23 @@ const PAGE_RUNTIME_JS = `(function () {
   function stableId(el) {
     return el.id && !dynamic(el.id) ? el.id : "";
   }
+  /* "|" separates the fingerprint's three parts and ">" chains its ancestors, so a character the
+     page legitimately carries inside an id or an attribute value would be re-read as grammar and
+     break the anchor's identity. Scrubbed here, the one place the payload is written. */
+  var DELIMITERS = /[|><\\[\\]]/g;
+  function safe(value) {
+    return String(value).replace(DELIMITERS, "_");
+  }
   function segment(el) {
     var out = el.tagName.toLowerCase();
     var id = stableId(el);
-    if (id) out += "#" + id;
+    if (id) out += "#" + safe(id);
     for (var i = 0; i < STABLE_ATTRS.length; i++) {
       var name = STABLE_ATTRS[i];
       var value = el.getAttribute ? el.getAttribute(name) : null;
-      if (value && !dynamic(value)) out += "[" + name + "=" + norm(value).slice(0, MAX_ATTR_VALUE) + "]";
+      if (value && !dynamic(value)) {
+        out += "[" + name + "=" + safe(norm(value)).slice(0, MAX_ATTR_VALUE) + "]";
+      }
     }
     return out;
   }
@@ -107,13 +116,17 @@ const PAGE_RUNTIME_JS = `(function () {
     }
     return out;
   }
+  /* A selector is only worth storing if it names exactly one node. Stopping at an ancestor
+     boundary leaves a suffix ("div > article > form > button") that every structurally equal
+     subtree matches, and document.querySelector then returns the FIRST of them — silently the
+     wrong node. So the walk runs to the document root (or the nearest stable id) and keeps the
+     per-level :nth-of-type step, which makes the resulting path unique. */
   function cssPath(el) {
     var id = stableId(el);
     if (id) return "#" + CSS.escape(id);
     var parts = [];
     var cur = el;
-    var depth = 0;
-    while (cur && cur.nodeType === 1 && depth < 5) {
+    while (cur && cur.nodeType === 1) {
       var step = cur.tagName.toLowerCase();
       var curId = stableId(cur);
       if (curId) {
@@ -134,7 +147,6 @@ const PAGE_RUNTIME_JS = `(function () {
       }
       parts.unshift(step);
       cur = cur.parentElement;
-      depth++;
     }
     return parts.join(" > ");
   }

@@ -292,6 +292,7 @@ export class Store {
 
   /** Write the baseline crop and return its path relative to the project root. */
   writeBaseline(anchorId: string, png: Buffer): string {
+    mkdirSync(this.baselineDir, { recursive: true });
     const path = join(this.baselineDir, `${anchorId}.png`);
     writeFileSync(path, png);
     return relative(this.cwd, path);
@@ -310,6 +311,7 @@ export class Store {
 
   /** Write a check artifact and return its path relative to the project root. */
   writeDiff(anchorId: string, kind: "after" | "diff", png: Buffer): string {
+    mkdirSync(this.diffsDir, { recursive: true });
     const path = join(this.diffsDir, `${anchorId}.${kind}.png`);
     writeFileSync(path, png);
     return relative(this.cwd, path);

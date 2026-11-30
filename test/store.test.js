@@ -132,6 +132,23 @@ test("updatePair stamps updated_at and rejects an unknown anchor", () => {
   rmSync(cwd, { recursive: true, force: true });
 });
 
+test("an artifact write recreates its directory", () => {
+  // A store can hold steer.yaml + baselines while baseline/ or diffs/ is gone (the ignored
+  // scratch dir someone deleted, or a store copied to another machine). `check` writes those
+  // artifacts as its last step, so a missing directory must not throw the verdict away.
+  const cwd = tempDir();
+  const store = new Store(cwd);
+  store.writePairs([pair()]);
+  assert.equal(existsSync(store.baselineDir), false);
+  assert.equal(existsSync(store.diffsDir), false);
+
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 7, 8]);
+  assert.equal(store.writeBaseline("submit", bytes), join(".nodepact", "baseline", "submit.png"));
+  assert.equal(store.writeDiff("submit", "diff", bytes), join(".nodepact", "diffs", "submit.diff.png"));
+  assert.deepEqual(store.readBaseline(pair()), bytes);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
 test("baselines and diff artifacts are written under .nodepact/ and read back byte for byte", () => {
   const cwd = tempDir();
   const store = new Store(cwd);

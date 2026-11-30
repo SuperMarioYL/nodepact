@@ -67,6 +67,12 @@ class El {
   }
 }
 
+function nthOfType(element, tag, index) {
+  if (element.tagName.toLowerCase() !== tag.toLowerCase() || !element.parentElement) return false;
+  const sameTag = element.parentElement.children.filter((sibling) => sibling.tagName === element.tagName);
+  return sameTag.indexOf(element) === index - 1;
+}
+
 function matches(element, selector) {
   if (selector === "*") return true;
   if (selector.startsWith("#")) return element.id === selector.slice(1);
@@ -76,6 +82,8 @@ function matches(element, selector) {
     const value = element.getAttribute(found[1]);
     return found[2] === undefined ? value !== null : value === found[2];
   }
+  const nth = /^([a-zA-Z][\w-]*):nth-of-type\((\d+)\)$/.exec(selector);
+  if (nth) return nthOfType(element, nth[1], Number(nth[2]));
   if (/^[a-zA-Z][\w-]*$/.test(selector)) return element.tagName.toLowerCase() === selector.toLowerCase();
   return false;
 }
@@ -84,8 +92,19 @@ function descendants(root) {
   return root.children.flatMap((child) => [child, ...descendants(child)]);
 }
 
+/** `a > b > c`: the child-combined form cssPath emits; one bare step matches any descendant. */
 function query(root, selector) {
-  return [root, ...descendants(root)].filter((element) => matches(element, selector));
+  const steps = selector.split(">").map((part) => part.trim());
+  let current = steps.length === 1 ? [root, ...descendants(root)] : [root];
+  for (const [index, step] of steps.entries()) {
+    const next = [];
+    for (const node of current) {
+      const candidates = index === 0 ? [node] : (node.children ?? []);
+      for (const candidate of candidates) if (matches(candidate, step)) next.push(candidate);
+    }
+    current = next;
+  }
+  return current;
 }
 
 function makeDocument(tree) {
@@ -267,4 +286,84 @@ test("nearbySelectors offers the siblings a gap() assertion can name", async () 
   // Spread first: the array comes from the vm realm, so its own Array.prototype is not ours.
   assert.deepEqual([...candidates].map((candidate) => String(candidate.selector)), ["#reset"]);
   assert.equal(String(candidates[0].label), 'button#reset "重置"');
+});
+
+// -------------------------------------------------------------------------------------------
+// The fingerprint's own grammar must survive what the page carries
+// -------------------------------------------------------------------------------------------
+
+test("a delimiter inside a stable attribute does not corrupt the fingerprint", async () => {
+  // placeholder "搜索 | 过滤" and title "a > b" are both ordinary strings a real page ships; "|" and
+  // ">" are this format's own separators, so an unscrubbed value re-reads as structure.
+  const page = createBridge(
+    makeDocument((body) => {
+      const form = new El("form", { id: "settings" });
+      form.append(new El("input", { type: "search", placeholder: "搜索 | 过滤", title: "a > b" }));
+      body.append(form);
+    }),
+  );
+  const facts = await fingerprintNode(page, "input");
+
+  assert.equal(facts.fp.split("|").length, 3, "still exactly self | ancestors | text-hash");
+  assert.equal(
+    selfSegment(facts.fp),
+    "input[type=search][placeholder=搜索 _ 过滤][title=a _ b]",
+    "the whole self segment survives",
+  );
+  assert.equal(facts.fp.split("|")[1], "form#settings>body", "the ancestor chain survives");
+  assert.match(facts.fp.split("|")[2], /^t:[0-9a-f]{6}$/, "the text hash keeps its own part");
+
+  // The node's selector drifted (a sibling got the id), so only the fingerprint can find it.
+  page.document.querySelector("input").setAttribute("id", "q");
+  const located = await locateByFingerprint(page, facts.fp);
+  assert.ok(located, "the anchor is re-located instead of reported as anchor_not_found");
+  assert.equal(String(located.facts.selector), "#q");
+  assert.ok(located.score >= 0.6);
+});
+
+test("the stored selector names the anchored node, not its first twin", async () => {
+  // Two independent panels with the same internal structure and no ids: a selector that stops at
+  // an ancestor boundary names both, and document.querySelector returns the first one.
+  const page = createBridge(
+    makeDocument((body) => {
+      for (const [left, top] of [
+        [20, 100],
+        [400, 900],
+      ]) {
+        const panel = new El("div");
+        const card = new El("div");
+        const article = new El("article");
+        const actions = new El("div");
+        const form = new El("form");
+        const button = new El("button", { type: "button" }, "提交");
+        button.rect = { left, top, width: 68, height: 46 };
+        form.append(button);
+        actions.append(form);
+        article.append(actions);
+        card.append(article);
+        panel.append(card);
+        body.append(panel);
+      }
+    }),
+  );
+  const second = page.document.querySelectorAll("button")[1];
+  assert.equal(second.getBoundingClientRect().left, 400);
+  page.window.__anchored = second;
+  const facts = await fingerprintNode(page, "button"); // installs the page runtime
+  const anchored = await page.evaluate("window.__nodepactAnchor.factsOfElement(window.__anchored)");
+
+  assert.match(
+    String(anchored.selector),
+    /^html > body > div:nth-of-type\(2\) > div > article > div > form > button$/,
+    "the path is qualified from the root and names the second panel",
+  );
+
+  const resolved = await resolveAnchor(page, { selector: anchored.selector, fp: anchored.fp });
+  assert.equal(resolved.matchedBy, "selector");
+  assert.equal({ ...resolved.facts.box }.x, 400, "the anchored node, not the first panel's twin");
+  assert.equal({ ...resolved.facts.box }.y, 900);
+
+  // An id-bearing node keeps the short selector the store fixtures and the recorded demo rely on.
+  const demo = createBridge(demoDocument());
+  assert.equal((await fingerprintNode(demo, "#submit")).selector, "#submit");
 });

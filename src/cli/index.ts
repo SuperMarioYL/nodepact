@@ -474,6 +474,10 @@ async function runLabel(request: TargetRequest & { node?: string; text?: string 
     return 0;
   }
   if (!request.node) {
+    if (request.text !== undefined) {
+      console.error(`label needs a node to attach the annotation to: nodepact label <node> --text "..."`);
+      return 2;
+    }
     printAnchorTable(pairs);
     return 0;
   }

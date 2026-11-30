@@ -1,6 +1,6 @@
 {
   "product": "nodepact",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "date": "2026-10-26",
   "input": "examples/demo-app/index.html",
   "environment": {
