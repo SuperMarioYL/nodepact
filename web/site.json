@@ -62,8 +62,8 @@
         "en": "The anchor is a structural fingerprint plus a baseline crop, not a selector"
       },
       "body": {
-        "zh": "除了 CSS 选择器，锚点还带一份结构指纹（标签 + 稳定属性 + 最近三层祖先链 + 文本哈希）和修复前该节点的裁剪截图。DOM 漂移之后选择器可能失效，指纹还能把节点找回来；两个候选打平时 check 直接报 anchor_not_found，绝不猜。",
-        "en": "Beyond the CSS selector, an anchor carries a structural fingerprint (tag, stable attributes, the nearest three ancestors, a text hash) and a crop of the node taken before the fix. When the DOM drifts the selector can break and the fingerprint still finds the node; when two candidates tie, check reports anchor_not_found rather than guessing."
+        "zh": "除了 CSS 选择器，锚点还带一份结构指纹（标签 + 稳定属性 + 最近三层祖先链 + 文本哈希）和修复前该节点的裁剪截图。DOM 漂移之后选择器可能失效，指纹还能把节点找回来；两个候选打平时 check 直接报 anchor_not_found，绝不猜。0.2 起这两条都成立：存档的 CSS 路径从文档根限定到唯一节点（节点自己有 id 时仍是短选择器），指纹里用到的分隔符（| > [ ]）在写入时被替换成 _，所以节点自己的 placeholder 带个竖线也不会让锚点失效。",
+        "en": "Beyond the CSS selector, an anchor carries a structural fingerprint (tag, stable attributes, the nearest three ancestors, a text hash) and a crop of the node taken before the fix. When the DOM drifts the selector can break and the fingerprint still finds the node; when two candidates tie, check reports anchor_not_found rather than guessing. As of 0.2 both hold: the stored CSS path is qualified from the document root down to exactly one node (still the short selector when the node has an id), and the fingerprint's own separators (| > [ ]) are replaced with _ on write, so a placeholder like \"Search | Filter\" cannot break the anchor."
       }
     },
     {
